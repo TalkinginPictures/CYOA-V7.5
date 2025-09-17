@@ -9,7 +9,7 @@
     .active { display: block; }
     img { max-width: 150px; margin: 10px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.3); }
     button { padding: 10px 20px; margin: 10px; font-size: 1rem; border-radius: 8px; }
-    .choice { display: inline-block; cursor: pointer; }
+    .choice { display: inline-block; cursor: pointer; width: 160px; }
     .summary { font-size: 1.2rem; margin-top: 20px; }
   </style>
 </head>
@@ -41,6 +41,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script>
     const { jsPDF } = window.jspdf;
+    const PIXABAY_KEY = "49978957-7f3f3c500656460c1f5b4026f";
     let name = "";
     let answers = [];
     let currentQuestion = 0;
@@ -51,6 +52,26 @@
       { text: "What weapon or tool will you take?", options: ["Sword", "Magic Wand", "Frying Pan"] },
     ];
 
+    async function fetchImage(query) {
+      // First try ARASAAC (simple search)
+      try {
+        const arasaacRes = await fetch(`https://api.arasaac.org/api/pictograms/en/search/${encodeURIComponent(query)}`);
+        const arasaacData = await arasaacRes.json();
+        if (arasaacData.length > 0) {
+          return `https://static.arasaac.org/pictograms/${arasaacData[0]._id}/${arasaacData[0]._id}_500.png`;
+        }
+      } catch (e) {
+        console.log("ARASAAC failed, trying Pixabay...");
+      }
+      // Fallback to Pixabay
+      const pixabayRes = await fetch(`https://pixabay.com/api/?key=${PIXABAY_KEY}&q=${encodeURIComponent(query)}&image_type=illustration&safesearch=true`);
+      const pixabayData = await pixabayRes.json();
+      if (pixabayData.hits.length > 0) {
+        return pixabayData.hits[0].webformatURL;
+      }
+      return ""; // No image found
+    }
+
     function startAdventure() {
       const input = document.getElementById("studentName").value.trim();
       if (!input) return alert("Please enter your name!");
@@ -58,25 +79,37 @@
       document.getElementById("nameScreen").classList.remove("active");
       document.getElementById("questionScreen").classList.add("active");
       currentQuestion = 0;
+      answers = [];
       showQuestion();
     }
 
-    function showQuestion() {
+    async function showQuestion() {
       const q = questions[currentQuestion];
       document.getElementById("questionText").textContent = q.text;
       const optionsDiv = document.getElementById("options");
       optionsDiv.innerHTML = "";
-      q.options.forEach(opt => {
+      for (const opt of q.options) {
         const div = document.createElement("div");
         div.className = "choice";
-        div.innerHTML = `<p>${opt}</p>`;
-        div.onclick = () => chooseOption(opt);
+        div.innerHTML = `<p>${opt}</p><img src="" alt="Loading..." />`;
         optionsDiv.appendChild(div);
-      });
+
+        const imgUrl = await fetchImage(opt);
+        div.querySelector("img").src = imgUrl || "https://via.placeholder.com/150?text=No+Image";
+
+        div.onclick = () => chooseOption(opt, imgUrl);
+      }
     }
 
-    function chooseOption(option) {
-      answers.push({ question: questions[currentQuestion].text, answer: option });
+    function speak(text) {
+      const synth = window.speechSynthesis;
+      const utter = new SpeechSynthesisUtterance(text);
+      synth.speak(utter);
+    }
+
+    function chooseOption(option, imgUrl) {
+      answers.push({ question: questions[currentQuestion].text, answer: option, image: imgUrl });
+      speak(`${name}, you chose ${option}. Great choice!`);
       currentQuestion++;
       if (currentQuestion < questions.length) {
         showQuestion();
@@ -90,7 +123,13 @@
       document.getElementById("summaryScreen").classList.add("active");
       document.getElementById("summaryTitle").textContent = `${name}, here is your adventure!`;
       const summaryDiv = document.getElementById("summaryContent");
-      summaryDiv.innerHTML = answers.map(a => `<p><strong>${a.question}</strong><br>You chose: ${a.answer}</p>`).join("");
+      summaryDiv.innerHTML = "";
+      answers.forEach(a => {
+        const section = document.createElement("div");
+        section.innerHTML = `<p><strong>${a.question}</strong><br>You chose: ${a.answer}</p><img src="${a.image}" alt="${a.answer}">`;
+        summaryDiv.appendChild(section);
+      });
+      speak(`Here is your full adventure, ${name}.`);
     }
 
     function restartAdventure() {
