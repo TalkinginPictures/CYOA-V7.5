@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Adventure Builder — Interactive</title>
+
+<!-- html2pdf (includes html2canvas + jsPDF) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.3/html2pdf.bundle.min.js"></script>
+
+<style>
+  :root{
+    --bg1:#0f1320; --bg2:#15193a; --card:#0f1530;
+    --accent:#7aa2ff; --muted:#c6d1ff;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,Segoe UI,system-ui,Arial,sans-serif;background:linear-gradient(135deg,#0f1320 0%,#15193a 60%);color:var(--muted)}
+  .wrap{max-width:1100px;margin:28px auto;padding:18px}
+  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  h1{margin:0;font-size:20px;color:#e9efff}
+  .soundToggle{display:flex;gap:10px;align-items:center}
+  .toggle{appearance:none;width:48px;height:28px;border-radius:999px;background:#20263f;position:relative;cursor:pointer;border:1px solid rgba(255,255,255,0.03)}
+  .toggle::after{content:'';position:absolute;inset:3px 24px 3px 3px;background:#fff;border-radius:999px;transition:all .18s}
+  .toggle:checked{background:#3fbf74}
+  .toggle:checked::after{inset:3px 3px 3px 24px}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.06));border-radius:16px;padding:18px;border:1px solid rgba(255,255,255,0.03);box-shadow:0 12px 40px rgba(0,0,0,.5)}
+  .center{display:flex;flex-direction:column;align-items:center;gap:10px}
+  input[type=text]{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.02);color:var(--muted);min-width:220px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+  @media (max-width:840px){.grid{grid-template-columns:repeat(2,1fr)}}
+  .option{background:#0b1230;border-radius:12px;padding:10px;border:1px solid rgba(255,255,255,0.03);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;transition:transform .12s, box-shadow .12s}
+  .option:hover{transform:translateY(-6px);box-shadow:0 12px 30px rgba(0,0,0,.45)}
+  .option img{width:100%;height:100px;object-fit:contain;border-radius:8px;background:#091022}
+  .label{font-weight:700;color:#e8efff;text-align:center}
+  .controls{display:flex;gap:10px;align-items:center;margin-top:14px}
+  .btn{padding:10px 14px;border-radius:10px;border:0;cursor:pointer;font-weight:700}
+  .btn.primary{background:linear-gradient(135deg,#5f89ff,#7aa2ff);color:#07102a}
+  .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+  .summaryGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+  @media (max-width:840px){.summaryGrid{grid-template-columns:repeat(2,1fr)}}
+  .sumCard{background:#081026;border-radius:12px;padding:8px;border:1px solid rgba(255,255,255,0.03);text-align:center}
+  .sumCard img{width:100%;height:100px;object-fit:contain;border-radius:8px;background:#091022}
+  .summaryText{margin-top:14px;line-height:1.45;color:#dfe8ff}
+  footer{margin-top:18px;color:rgba(255,255,255,0.5);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Adventure Builder</h1>
+    <div class="soundToggle">
+      <div style="font-size:13px;color:#cfe0ff;">Sound</div>
+      <input id="soundToggle" class="toggle" type="checkbox" checked />
+    </div>
+  </header>
+
+  <main id="stage" class="card">
+    <!-- dynamic -->
+    <div class="center">
+      <h2 style="margin:0">Loading...</h2>
+    </div>
+  </main>
+
+  <footer>Tip: Use Save as PDF to download a picture-story of the adventure.</footer>
+</div>
+
+<script>
+/* -------------------------
+   CONFIG + DATA
+   ------------------------- */
+const PIXABAY_KEY = '49978957-7f3f3c500656460c1f5b4026f';
+const ARASAAC_SEARCH_BASE = 'https://api.arasaac.org/api/pictograms/en/search/';
+const PIXABAY_URL = (q) => `https://pixabay.com/api/?key=${PIXABAY_KEY}&q=${encodeURIComponent(q)}&image_type=illustration&per_page=5&safesearch=true`;
+
+const QUESTIONS = [
+  { id:'wear', title:'What will you wear on your adventure?', options:['Shiny Knight Armour','Pirate Outfit','Wizard Robe','Ninja Suit','Space Suit','Jungle Explorer Gear','Fancy Royal Clothes','Superhero Costume','Pajamas'] },
+  { id:'companion', title:'What will be your trusty companion?', options:['Loyal Dog','Mischievous Cat','Fierce Dragon','Wise Owl','Cheeky Monkey','Brave Horse','Helpful Robot','Magical Unicorn','Giant Snail'] },
+  { id:'tool', title:'What weapon or tool will you take?', options:['Magic Wand','Sword','Bow & Arrow','Shield','Laser Blaster','Slingshot','Net','Spell Book','Frying Pan'] },
+  { id:'enemy', title:'Who will be your main enemy?', options:['Evil Wizard','Sneaky Thief','Ferocious Dragon','Giant Troll','Alien Overlord','Angry Pirate','Mad Scientist','Mischievous Ghost','Your own Evil Twin'] },
+  { id:'setting', title:'What is the setting for your adventure?', options:['Haunted Castle','Deep Space','Dark Forest','Desert Wasteland','Underwater City','Volcano','Snowy Mountain','Secret Lab','Candy Land'] },
+  { id:'challenge', title:'What is the great challenge you must overcome?', options:['Solve a Riddle','Cross a Raging River','Escape a Trap','Defeat a Monster','Sneak Past Guards','Build a Raft','Win a Dance Battle','Cook a Magical Feast','Race to the Finish'] },
+  { id:'reward', title:'What is your reward at the end of the adventure?', options:['Treasure Chest','Golden Crown','Legendary Sword','Magic Potion','A Wish Granted','A Party with Friends','A Flying Pet','Your Own Castle','Eternal Glory'] }
+];
+
+// fallback graphic (small SVG data URL)
+const FALLBACK_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
+  <svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="100%" height="100%" fill="#0b1330"/><text x="50%" y="50%" fill="#dfe7ff" font-size="28" text-anchor="middle" font-family="Arial">Image</text></svg>
+`);
+
+/* -------------------------
+   STATE
+   ------------------------- */
+let state = {
+  name: '',
+  step: 'name',    // 'name' | number (0..QUESTIONS.length-1) | 'summary'
+  qIndex: 0,
+  answers: []      // { id, label, imgUrl }
+};
+let soundOn = true;
+
+/* -------------------------
+   UTIL: speech with friendly random phrases
+   ------------------------- */
+const confirmations = [
+  (n,l)=>`Nice pick, ${n}! You chose ${l}.`,
+  (n,l)=>`Great idea, ${n}! ${l} will suit you well.`,
+  (n,l)=>`Brilliant choice ${n} — ${l}!`,
+  (n,l)=>`Cool! ${n}, you've picked ${l}.`,
+  (n,l)=>`Lovely choice, ${n}. ${l} — excellent!`
+];
+
+function speak(text){
+  if(!soundOn || !window.speechSynthesis) return;
+  try{
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-GB';
+    u.rate = 1;
+    u.pitch = 1.05;
+    window.speechSynthesis.speak(u);
+  }catch(e){ console.warn('speech failed', e); }
+}
+
+/* -------------------------
+   UTIL: image fetching (ARASAAC -> Pixabay -> fallback)
+   ------------------------- */
+async function fetchArasaac(term){
+  try{
+    const res = await fetch(ARASAAC_SEARCH_BASE + encodeURIComponent(term));
+    if(!res.ok) return null;
+    const json = await res.json();
+    if(Array.isArray(json) && json.length){
+      const id = json[0]._id || json[0].id;
+      if(id) return `https://static.arasaac.org/pictograms/${id}/${id}_300.png`;
+    }
+  }catch(e){}
+  return null;
+}
+
+async function fetchPixabay(term){
+  try{
+    const res = await fetch(PIXABAY_URL(term));
+    if(!res.ok) return null;
+    const json = await res.json();
+    if(json && json.hits && json.hits.length) return json.hits[0].webformatURL || json.hits[0].previewURL;
+  }catch(e){}
+  return null;
+}
+
+async function fetchImageFor(term){
+  // Try ARASAAC first (simple term) then Pixabay with a tweaked query
+  let url = await fetchArasaac(term);
+  if(url) return url;
+  // tweak term for Pixabay: add 'illustration' for better matches
+  const q = term + ' illustration';
+  url = await fetchPixabay(q);
+  if(url) return url;
+  return FALLBACK_SVG;
+}
+
+/* -------------------------
+   RENDERING
+   ------------------------- */
+
+const stage = document.getElementById('stage');
+const soundToggleEl = document.getElementById('soundToggle');
+soundToggleEl.addEventListener('change', () => { soundOn = soundToggleEl.checked; if(!soundOn) window.speechSynthesis.cancel(); });
+
+async function render(){
+  stage.innerHTML = '';
+  const card = document.createElement('div');
+  card.className = 'center';
+  // Name screen
+  if(state.step === 'name'){
+    const wrapper = document.createElement('div');
+    wrapper.className = 'center';
+    wrapper.innerHTML = `
+      <div style="text-align:center">
+        <h2 style="margin:0 0 8px">Welcome, adventurer!</h2>
+        <div style="color:#cfe0ff;margin-bottom:10px">What's your name? We'll use it while we tell your story.</div>
+      </div>
+    `;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'Type your name...';
+    input.style.padding = '10px';
+    input.style.borderRadius = '10px';
+    input.style.border = '1px solid rgba(255,255,255,0.06)';
+    input.style.minWidth = '220px';
+    input.addEventListener('keyup', (e)=>{ if(e.key==='Enter') startFromName(input.value.trim()); });
+    const startBtn = document.createElement('button');
+    startBtn.className = 'btn primary';
+    startBtn.textContent = 'Start Adventure';
+    startBtn.style.marginTop = '12px';
+    startBtn.addEventListener('click', ()=> startFromName(input.value.trim()));
+    wrapper.appendChild(input);
+    wrapper.appendChild(startBtn);
+    stage.appendChild(wrapper);
+    input.focus();
+    return;
+  }
+
+  // Question screens
+  if(typeof state.step === 'number'){
+    const qi = state.qIndex;
+    const q = QUESTIONS[qi];
+    const title = document.createElement('h2');
+    title.textContent = q.title;
+    title.style.margin = '0 0 8px';
+    stage.appendChild(title);
+
+    const help = document.createElement('div');
+    help.textContent = `Pick one — we'll tell the story about you (${state.name}).`;
+    help.style.color = '#bcd2ff';
+    help.style.marginBottom = '10px';
+    stage.appendChild(help);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    stage.appendChild(grid);
+
+    // For each option: fetch image (but do it non-blocking: show placeholder then update)
+    for(const opt of q.options){
+      const cardOpt = document.createElement('button');
+      cardOpt.className = 'option';
+      cardOpt.innerHTML = `
+        <img src="${FALLBACK_SVG}" alt="${opt}" />
+        <div class="label">${opt}</div>
+      `;
+      // attach click handler and store img later (we'll capture actual img when clicked)
+      cardOpt.addEventListener('click', async ()=>{
+        // Get the current displayed src (after any fetch updated it)
+        const imgEl = cardOpt.querySelector('img');
+        const imgSrc = imgEl.src || FALLBACK_SVG;
+        // store answer
+        state.answers[state.qIndex] = { id: q.id, label: opt, img: imgSrc };
+        // speak personalized confirmation (random)
+        const phrase = confirmations[Math.floor(Math.random()*confirmations.length)];
+        speak(phrase(state.name, opt));
+        // small delay for feel
+        setTimeout(()=> {
+          // advance to next question or summary
+          if(state.qIndex < QUESTIONS.length - 1){
+            state.qIndex++;
+            state.step = state.qIndex;
+            render();
+          } else {
+            state.step = 'summary';
+            render();
+          }
+        }, 600);
+      });
+      grid.appendChild(cardOpt);
+
+      // Now fetch and set image asynchronously (non-blocking)
+      (async ()=>{
+        const imgUrl = await fetchImageFor(opt);
+        // find img inside cardOpt (it could have been removed if user advanced, so be safe)
+        const imgTag = cardOpt.querySelector('img');
+        if(imgTag) imgTag.src = imgUrl;
+      })();
+    }
+
+    return;
+  }
+
+  // Summary
+  if(state.step === 'summary'){
+    const title = document.createElement('h2');
+    title.textContent = `${state.name}, here is the adventure you created!`;
+    title.style.margin = '0 0 8px';
+    stage.appendChild(title);
+
+    // grid of chosen images + labels
+    const summaryGrid = document.createElement('div');
+    summaryGrid.className = 'summaryGrid';
+    for(const a of state.answers){
+      const c = document.createElement('div');
+      c.className = 'sumCard';
+      c.innerHTML = `
+        <img src="${a.img || FALLBACK_SVG}" alt="${a.label}">
+        <div style="margin-top:8px;font-weight:700;color:#dfe8ff">${a.label}</div>
+        <div style="font-size:12px;color:#aecdff;margin-top:4px">${QUESTIONS.find(q=>q.id===a.id).title}</div>
+      `;
+      summaryGrid.appendChild(c);
+    }
+    stage.appendChild(summaryGrid);
+
+    // narrative paragraphs (second person, using "you")
+    const storyPara = document.createElement('div');
+    storyPara.className = 'summaryText';
+    // Build step-by-step sentences (one per answer)
+    // Order: wear, companion, tool, enemy, setting, challenge, reward
+    const s = state.answers;
+    const sentences = [
+      `${state.name}, you put on your ${s[0].label}.`,
+      `You set off with ${s[1].label} by your side.`,
+      `You took the ${s[2].label} as your tool.`,
+      `Deep inside the ${s[4].label}, you faced the ${s[3].label}.`,
+      `Your great task was to ${s[5].label.toLowerCase()}.`,
+      `At the end, you claimed ${s[6].label} as your reward — well done, ${state.name}!`
+    ];
+    storyPara.innerHTML = sentences.map(st => `<p style="margin:6px 0">${st}</p>`).join('');
+    stage.appendChild(storyPara);
+
+    // Buttons
+    const btnRow = document.createElement('div');
+    btnRow.className = 'controls';
+    btnRow.style.marginTop = '14px';
+    const replay = document.createElement('button');
+    replay.className = 'btn ghost'
