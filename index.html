@@ -1,156 +1,439 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Adventure Game</title>
-  <style>
-    body { font-family: Arial, sans-serif; background: #f0f4ff; text-align: center; }
-    .screen { display: none; padding: 20px; }
-    .active { display: block; }
-    img { max-width: 150px; margin: 10px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.3); }
-    button { padding: 10px 20px; margin: 10px; font-size: 1rem; border-radius: 8px; }
-    .choice { display: inline-block; cursor: pointer; width: 160px; }
-    .summary { font-size: 1.2rem; margin-top: 20px; }
-  </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Adventure Builder — Full Game</title>
+
+<!-- html2pdf (includes html2canvas + jsPDF) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.3/html2pdf.bundle.min.js"></script>
+
+<style>
+  :root{
+    --bg1:#0f1320; --bg2:#15193a; --card:#0f1530; --accent:#7aa2ff; --muted:#c6d1ff;
+    --pill:#12162b;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,Segoe UI,system-ui,Arial,sans-serif;background:linear-gradient(135deg,var(--bg1) 0%,var(--bg2) 60%);color:var(--muted)}
+  .wrap{max-width:1100px;margin:24px auto;padding:18px}
+  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  h1{margin:0;font-size:20px;color:#e9efff}
+  .soundToggle{display:flex;gap:10px;align-items:center}
+  .toggle{appearance:none;width:48px;height:28px;border-radius:999px;background:#20263f;position:relative;cursor:pointer;border:1px solid rgba(255,255,255,0.03)}
+  .toggle::after{content:'';position:absolute;inset:3px 24px 3px 3px;background:#fff;border-radius:999px;transition:all .18s}
+  .toggle:checked{background:#3fbf74}
+  .toggle:checked::after{inset:3px 3px 3px 24px}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.06));border-radius:16px;padding:18px;border:1px solid rgba(255,255,255,0.03);box-shadow:0 14px 40px rgba(0,0,0,.45)}
+  .center{display:flex;flex-direction:column;align-items:center;gap:10px}
+  input[type=text]{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.02);color:var(--muted);min-width:240px}
+  .progress{font-size:13px;color:#bfe0ff;margin-left:8px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+  @media (max-width:920px){.grid{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:560px){.grid{grid-template-columns:repeat(1,1fr)}}
+  .option{background:#08102a;border-radius:12px;padding:10px;border:1px solid rgba(255,255,255,0.03);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:10px;transition:transform .12s, box-shadow .12s}
+  .option:hover{transform:translateY(-6px);box-shadow:0 12px 30px rgba(0,0,0,.45)}
+  .option img{width:100%;height:110px;object-fit:contain;border-radius:8px;background:#091022}
+  .label{font-weight:700;color:#e8efff;text-align:center}
+  .controls{display:flex;gap:10px;align-items:center;margin-top:14px}
+  .btn{padding:10px 14px;border-radius:10px;border:0;cursor:pointer;font-weight:700}
+  .btn.primary{background:linear-gradient(135deg,#5f89ff,#7aa2ff);color:#07102a}
+  .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+  .summaryGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+  @media (max-width:920px){.summaryGrid{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:560px){.summaryGrid{grid-template-columns:repeat(1,1fr)}}
+  .sumCard{background:#081026;border-radius:12px;padding:8px;border:1px solid rgba(255,255,255,0.03);text-align:center}
+  .sumCard img{width:100%;height:100px;object-fit:contain;border-radius:8px;background:#091022}
+  .summaryText{margin-top:14px;line-height:1.45;color:#dfe8ff}
+  footer{margin-top:18px;color:rgba(255,255,255,0.5);font-size:13px;text-align:center}
+  .smallNote{font-size:13px;color:#b8d4ff}
+  .loadingPlaceholder{width:100%;height:110px;background:linear-gradient(90deg,#0b1130,#0d1536);display:flex;align-items:center;justify-content:center;border-radius:8px;color:#9fb8ff}
+</style>
 </head>
 <body>
+<div class="wrap">
+  <header>
+    <h1>Adventure Builder</h1>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div class="smallNote">Sound</div>
+      <input id="soundToggle" class="toggle" type="checkbox" checked />
+      <div class="progress" id="progress">Step —</div>
+    </div>
+  </header>
 
-  <!-- NAME SCREEN -->
-  <div id="nameScreen" class="screen active">
-    <h1>Welcome to Your Adventure!</h1>
-    <p>What is your name?</p>
-    <input type="text" id="studentName" placeholder="Type your name here">
-    <br>
-    <button onclick="startAdventure()">Start</button>
-  </div>
+  <main id="stage" class="card">
+    <!-- dynamic content -->
+    <div class="center"><h2>Loading...</h2></div>
+  </main>
 
-  <!-- QUESTION SCREEN -->
-  <div id="questionScreen" class="screen">
-    <h2 id="questionText"></h2>
-    <div id="options"></div>
-  </div>
+  <footer>Tip: use the Save as PDF button on the summary screen to download an illustrated story.</footer>
+</div>
 
-  <!-- SUMMARY SCREEN -->
-  <div id="summaryScreen" class="screen">
-    <h2 id="summaryTitle"></h2>
-    <div id="summaryContent"></div>
-    <button onclick="restartAdventure()">Create Another Adventure</button>
-    <button onclick="downloadPDF()">Download Story as PDF</button>
-  </div>
+<script>
+/* -------------------------
+   CONFIG / DATA
+   ------------------------- */
+const PIXABAY_KEY = '49978957-7f3f3c500656460c1f5b4026f';
+const ARASAAC_SEARCH_BASE = 'https://api.arasaac.org/api/pictograms/en/search/';
+const PIXABAY_URL = (q) => `https://pixabay.com/api/?key=${PIXABAY_KEY}&q=${encodeURIComponent(q)}&image_type=illustration&per_page=5&safesearch=true`;
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script>
-    const { jsPDF } = window.jspdf;
-    const PIXABAY_KEY = "49978957-7f3f3c500656460c1f5b4026f";
-    let name = "";
-    let answers = [];
-    let currentQuestion = 0;
+const QUESTIONS = [
+  { id:'wear', title:'What will you wear on your adventure?', options:['Shiny Knight Armour','Pirate Outfit','Wizard Robe','Ninja Suit','Space Suit','Jungle Explorer Gear','Fancy Royal Clothes','Superhero Costume','Pajamas'] },
+  { id:'companion', title:'What will be your trusty companion?', options:['Loyal Dog','Mischievous Cat','Fierce Dragon','Wise Owl','Cheeky Monkey','Brave Horse','Helpful Robot','Magical Unicorn','Giant Snail'] },
+  { id:'tool', title:'What weapon or tool will you take?', options:['Magic Wand','Sword','Bow & Arrow','Shield','Laser Blaster','Slingshot','Net','Spell Book','Frying Pan'] },
+  // MUSIC placed in the middle (Q4)
+  { id:'music', title:"What's your favourite music?", options:['K-Pop','Hip Hop','R&B','Pop','Rock','Reggae','Afrobeat','Jazz','Classical'] },
+  { id:'enemy', title:'Who will be your main enemy?', options:['Evil Wizard','Sneaky Thief','Ferocious Dragon','Giant Troll','Alien Overlord','Angry Pirate','Mad Scientist','Mischievous Ghost','Your own Evil Twin'] },
+  { id:'setting', title:'What is the setting for your adventure?', options:['Haunted Castle','Deep Space','Dark Forest','Desert Wasteland','Underwater City','Volcano','Snowy Mountain','Secret Lab','Candy Land'] },
+  { id:'challenge', title:'What is the great challenge you must overcome?', options:['Solve a Riddle','Cross a Raging River','Escape a Trap','Defeat a Monster','Sneak Past Guards','Build a Raft','Win a Dance Battle','Cook a Magical Feast','Race to the Finish'] },
+  { id:'reward', title:'What is your reward at the end of the adventure?', options:['Treasure Chest','Golden Crown','Legendary Sword','Magic Potion','A Wish Granted','A Party with Friends','A Flying Pet','Your Own Castle','Eternal Glory'] }
+];
 
-    const questions = [
-      { text: "What will you wear on your adventure?", options: ["Knight Armour", "Pirate Outfit", "Wizard Robe"] },
-      { text: "Who will be your trusty companion?", options: ["Dog", "Cat", "Dragon"] },
-      { text: "What weapon or tool will you take?", options: ["Sword", "Magic Wand", "Frying Pan"] },
+// small pool of friendly, playful confirmations (use name + label)
+const CONFIRMATIONS = [
+  (n,l)=>`Nice pick, ${n}! You chose ${l}.`,
+  (n,l)=>`Great idea, ${n}! ${l} will suit you well.`,
+  (n,l)=>`Brilliant choice ${n} — ${l}!`,
+  (n,l)=>`Cool! ${n}, you've picked ${l}.`,
+  (n,l)=>`Lovely choice, ${n}. ${l} — excellent!`
+];
+
+// small SVG fallback for images
+const FALLBACK_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="100%" height="100%" fill="#08102a"/><text x="50%" y="50%" fill="#dfe7ff" font-size="28" text-anchor="middle" font-family="Arial">No Image</text></svg>`);
+
+/* -------------------------
+   STATE
+   ------------------------- */
+let state = {
+  name: '',
+  step: 'name',    // 'name' | number (0..QUESTIONS.length-1) | 'summary'
+  qIndex: 0,
+  answers: []      // { id, label, imgUrl }
+};
+let soundOn = true;
+
+/* -------------------------
+   UTILS: speaking, image fetching
+   ------------------------- */
+const soundToggleEl = document.getElementById('soundToggle');
+soundToggleEl.addEventListener('change', ()=>{ soundOn = soundToggleEl.checked; if(!soundOn) window.speechSynthesis.cancel(); });
+
+function speak(text){
+  if(!soundOn || !window.speechSynthesis) return;
+  try{
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-GB';
+    u.rate = 1;
+    u.pitch = 1.05;
+    window.speechSynthesis.speak(u);
+  }catch(e){ console.warn('speech failed', e); }
+}
+
+async function fetchArasaac(term){
+  try{
+    const res = await fetch(ARASAAC_SEARCH_BASE + encodeURIComponent(term));
+    if(!res.ok) return null;
+    const json = await res.json();
+    if(Array.isArray(json) && json.length){
+      const id = json[0]._id || json[0].id;
+      if(id) return `https://static.arasaac.org/pictograms/${id}/${id}_300.png`;
+    }
+  }catch(e){}
+  return null;
+}
+
+async function fetchPixabay(term){
+  try{
+    const url = PIXABAY_URL(term + ' illustration');
+    const res = await fetch(url);
+    if(!res.ok) return null;
+    const json = await res.json();
+    if(json && json.hits && json.hits.length) return json.hits[0].webformatURL || json.hits[0].previewURL;
+  }catch(e){}
+  return null;
+}
+
+async function fetchImageFor(term){
+  // ARASAAC first
+  const a = await fetchArasaac(term);
+  if(a) return a;
+  const p = await fetchPixabay(term);
+  if(p) return p;
+  return FALLBACK_SVG;
+}
+
+/* -------------------------
+   RENDERING
+   ------------------------- */
+const stage = document.getElementById('stage');
+const progressEl = document.getElementById('progress');
+
+function setProgress(){
+  if(state.step === 'name'){ progressEl.textContent = 'Step 0 / ' + (QUESTIONS.length + 1); return; }
+  if(state.step === 'summary'){ progressEl.textContent = (QUESTIONS.length + 1) + ' / ' + (QUESTIONS.length + 1); return; }
+  const curr = state.qIndex + 1;
+  progressEl.textContent = `Step ${curr} / ${QUESTIONS.length + 1}`;
+}
+
+async function render(){
+  setProgress();
+  stage.innerHTML = '';
+  // NAME SCREEN
+  if(state.step === 'name'){
+    const wrap = document.createElement('div');
+    wrap.className = 'center';
+    wrap.innerHTML = `
+      <h2 style="margin:0 0 6px">Welcome, adventurer!</h2>
+      <div style="color:#bfe0ff;margin-bottom:12px">What's your name? We'll use it in the narration.</div>
+    `;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'Type your name...';
+    input.style.padding = '10px';
+    input.addEventListener('keyup', (e)=>{ if(e.key==='Enter') startFromName(input.value.trim()); });
+    const startBtn = document.createElement('button');
+    startBtn.className = 'btn primary';
+    startBtn.style.marginTop='12px';
+    startBtn.textContent = 'Start Adventure';
+    startBtn.addEventListener('click', ()=>startFromName(input.value.trim()));
+    wrap.appendChild(input);
+    wrap.appendChild(startBtn);
+    stage.appendChild(wrap);
+    input.focus();
+    return;
+  }
+
+  // QUESTION SCREEN
+  if(typeof state.step === 'number'){
+    const qi = state.qIndex;
+    const q = QUESTIONS[qi];
+
+    const title = document.createElement('h2');
+    title.textContent = q.title;
+    title.style.margin = '0 0 8px';
+    stage.appendChild(title);
+    const help = document.createElement('div');
+    help.textContent = `Pick one — we'll tell the story about you (${state.name}).`;
+    help.style.color = '#bcd2ff';
+    help.style.marginBottom = '10px';
+    stage.appendChild(help);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    stage.appendChild(grid);
+
+    // create an option card for every option with placeholder image
+    for(const opt of q.options){
+      const btn = document.createElement('button');
+      btn.className = 'option';
+      btn.innerHTML = `
+        <div class="loadingPlaceholder">Loading…</div>
+        <div class="label">${opt}</div>
+      `;
+      grid.appendChild(btn);
+
+      // once image fetched, replace placeholder with <img>
+      (async ()=>{
+        const imgUrl = await fetchImageFor(opt);
+        // If user navigated away, skip DOM update
+        if(!grid.contains(btn)) return;
+        btn.innerHTML = `<img src="${imgUrl}" alt="${opt}" /><div class="label">${opt}</div>`;
+        // click handler
+        btn.onclick = ()=> {
+          // store chosen image (current src) and label
+          const chosenImg = (btn.querySelector('img') && btn.querySelector('img').src) || imgUrl || FALLBACK_SVG;
+          state.answers[state.qIndex] = { id: q.id, label: opt, img: chosenImg };
+          // speak randomized confirmation (includes name and "you")
+          const template = CONFIRMATIONS[Math.floor(Math.random()*CONFIRMATIONS.length)];
+          speak(template(state.name, opt));
+          // small delay for friendliness
+          setTimeout(()=>{
+            if(state.qIndex < QUESTIONS.length - 1){
+              state.qIndex++;
+              state.step = state.qIndex;
+              render();
+            } else {
+              state.step = 'summary';
+              render();
+            }
+          }, 600);
+        };
+      })();
+    }
+    return;
+  }
+
+  // SUMMARY
+  if(state.step === 'summary'){
+    const title = document.createElement('h2');
+    title.textContent = `${state.name}, here is the adventure you created!`;
+    title.style.margin = '0 0 8px';
+    stage.appendChild(title);
+
+    // show image + label grid
+    const grid = document.createElement('div');
+    grid.className = 'summaryGrid';
+    for(const a of state.answers){
+      const card = document.createElement('div');
+      card.className = 'sumCard';
+      const qTitle = QUESTIONS.find(q=>q.id===a.id).title;
+      card.innerHTML = `
+        <img src="${a.img || FALLBACK_SVG}" alt="${a.label}" />
+        <div style="margin-top:8px;font-weight:700;color:#dfe8ff">${a.label}</div>
+        <div style="font-size:12px;color:#aecdff;margin-top:4px">${qTitle}</div>
+      `;
+      grid.appendChild(card);
+    }
+    stage.appendChild(grid);
+
+    // build story sentences (2nd person)
+    const s = state.answers;
+    // ensure order: wear(0), companion(1), tool(2), music(3), enemy(4), setting(5), challenge(6), reward(7)
+    const sentences = [
+      `${state.name}, you put on your ${s[0].label}.`,
+      `You set off with ${s[1].label} by your side.`,
+      `You took the ${s[2].label} as your tool.`,
+      `Along the way you listened to ${s[3].label}, which kept your spirits high.`,
+      `Deep in the ${s[5].label}, you met your enemy: the ${s[4].label}.`,
+      `Your task was to ${s[6].label.toLowerCase()}.`,
+      `At the end, you claimed ${s[7].label} as your reward — well done, ${state.name}!`
     ];
 
-    async function fetchImage(query) {
-      // First try ARASAAC (simple search)
-      try {
-        const arasaacRes = await fetch(`https://api.arasaac.org/api/pictograms/en/search/${encodeURIComponent(query)}`);
-        const arasaacData = await arasaacRes.json();
-        if (arasaacData.length > 0) {
-          return `https://static.arasaac.org/pictograms/${arasaacData[0]._id}/${arasaacData[0]._id}_500.png`;
-        }
-      } catch (e) {
-        console.log("ARASAAC failed, trying Pixabay...");
-      }
-      // Fallback to Pixabay
-      const pixabayRes = await fetch(`https://pixabay.com/api/?key=${PIXABAY_KEY}&q=${encodeURIComponent(query)}&image_type=illustration&safesearch=true`);
-      const pixabayData = await pixabayRes.json();
-      if (pixabayData.hits.length > 0) {
-        return pixabayData.hits[0].webformatURL;
-      }
-      return ""; // No image found
-    }
+    const storyDiv = document.createElement('div');
+    storyDiv.className = 'summaryText';
+    storyDiv.innerHTML = sentences.map(st => `<p style="margin:6px 0">${st}</p>`).join('');
+    stage.appendChild(storyDiv);
 
-    function startAdventure() {
-      const input = document.getElementById("studentName").value.trim();
-      if (!input) return alert("Please enter your name!");
-      name = input;
-      document.getElementById("nameScreen").classList.remove("active");
-      document.getElementById("questionScreen").classList.add("active");
-      currentQuestion = 0;
-      answers = [];
-      showQuestion();
-    }
+    // buttons
+    const controls = document.createElement('div');
+    controls.className = 'controls';
+    const replayBtn = document.createElement('button');
+    replayBtn.className = 'btn ghost';
+    replayBtn.textContent = 'Create New Adventure';
+    replayBtn.addEventListener('click', ()=>{
+      state = { name:'', step:'name', qIndex:0, answers:[] };
+      render();
+    });
 
-    async function showQuestion() {
-      const q = questions[currentQuestion];
-      document.getElementById("questionText").textContent = q.text;
-      const optionsDiv = document.getElementById("options");
-      optionsDiv.innerHTML = "";
-      for (const opt of q.options) {
-        const div = document.createElement("div");
-        div.className = "choice";
-        div.innerHTML = `<p>${opt}</p><img src="" alt="Loading..." />`;
-        optionsDiv.appendChild(div);
+    const saveBtn = document.createElement('button');
+    saveBtn.className = 'btn primary';
+    saveBtn.textContent = '💾 Save as PDF (Picture Story)';
+    saveBtn.addEventListener('click', ()=>saveAsPDF());
 
-        const imgUrl = await fetchImage(opt);
-        div.querySelector("img").src = imgUrl || "https://via.placeholder.com/150?text=No+Image";
+    controls.appendChild(replayBtn);
+    controls.appendChild(saveBtn);
+    stage.appendChild(controls);
 
-        div.onclick = () => chooseOption(opt, imgUrl);
-      }
-    }
+    // narration: read the story (friendly)
+    const speakText = `Nice work ${state.name}! Here's your story. ${sentences.join(' ')}`;
+    speak(speakText);
+    return;
+  }
 
-    function speak(text) {
-      const synth = window.speechSynthesis;
-      const utter = new SpeechSynthesisUtterance(text);
-      synth.speak(utter);
-    }
+  // fallback
+  stage.innerHTML = '<div class="center"><h2>Something went wrong</h2></div>';
+}
 
-    function chooseOption(option, imgUrl) {
-      answers.push({ question: questions[currentQuestion].text, answer: option, image: imgUrl });
-      speak(`${name}, you chose ${option}. Great choice!`);
-      currentQuestion++;
-      if (currentQuestion < questions.length) {
-        showQuestion();
-      } else {
-        showSummary();
-      }
-    }
+/* -------------------------
+   START / HELPERS
+   ------------------------- */
+function startFromName(name){
+  state.name = name || 'Adventurer';
+  state.qIndex = 0;
+  state.step = 0;
+  state.answers = new Array(QUESTIONS.length).fill(null);
+  render();
+  speak(`Welcome ${state.name}, let's build your adventure!`);
+}
 
-    function showSummary() {
-      document.getElementById("questionScreen").classList.remove("active");
-      document.getElementById("summaryScreen").classList.add("active");
-      document.getElementById("summaryTitle").textContent = `${name}, here is your adventure!`;
-      const summaryDiv = document.getElementById("summaryContent");
-      summaryDiv.innerHTML = "";
-      answers.forEach(a => {
-        const section = document.createElement("div");
-        section.innerHTML = `<p><strong>${a.question}</strong><br>You chose: ${a.answer}</p><img src="${a.image}" alt="${a.answer}">`;
-        summaryDiv.appendChild(section);
-      });
-      speak(`Here is your full adventure, ${name}.`);
-    }
+/* -------------------------
+   PDF: picture-story generation using html2pdf
+   ------------------------- */
+function generateSentenceForIndex(i, label){
+  switch(i){
+    case 0: return `<strong>${state.name}, you put on your ${label}.</strong>`;
+    case 1: return `You set off with ${label} by your side.`;
+    case 2: return `You took the ${label} with you.`;
+    case 3: return `You listened to ${label} as you travelled.`;
+    case 4: return `You encountered your enemy: the ${label}.`;
+    case 5: return `You journeyed into the ${label}.`;
+    case 6: return `You had to ${label.toLowerCase()}.`;
+    case 7: return `At the end, you were rewarded with ${label}.`;
+    default: return label;
+  }
+}
 
-    function restartAdventure() {
-      answers = [];
-      document.getElementById("summaryScreen").classList.remove("active");
-      document.getElementById("nameScreen").classList.add("active");
-    }
+function saveAsPDF(){
+  // Build a printable node
+  const docEl = document.createElement('div');
+  docEl.style.width = '800px';
+  docEl.style.padding = '18px';
+  docEl.style.background = 'white';
+  docEl.style.color = '#0b1330';
+  docEl.style.fontFamily = 'Arial, Helvetica, sans-serif';
 
-    function downloadPDF() {
-      const doc = new jsPDF();
-      doc.setFontSize(16);
-      doc.text(`${name}'s Adventure`, 10, 20);
-      let y = 40;
-      answers.forEach(a => {
-        doc.text(`${a.question}`, 10, y);
-        y += 10;
-        doc.text(`You chose: ${a.answer}`, 10, y);
-        y += 20;
-      });
-      doc.save(`${name}_Adventure.pdf`);
-    }
-  </script>
+  // Title
+  const title = document.createElement('h1');
+  title.textContent = `${state.name}'s Adventure`;
+  title.style.textAlign = 'center';
+  docEl.appendChild(title);
+
+  // For each answer, make a block (image + sentence)
+  for(let i=0;i<state.answers.length;i++){
+    const a = state.answers[i];
+    const block = document.createElement('div');
+    block.style.display = 'flex';
+    block.style.gap = '12px';
+    block.style.alignItems = 'center';
+    block.style.margin = '12px 0';
+    // image
+    const img = document.createElement('img');
+    img.src = a.img || FALLBACK_SVG;
+    img.style.width = '260px';
+    img.style.height = '160px';
+    img.style.objectFit = 'contain';
+    img.style.border = '1px solid #ddd';
+    img.style.background = '#fff';
+    img.style.borderRadius = '8px';
+    // text
+    const textCol = document.createElement('div');
+    textCol.style.flex = '1';
+    textCol.style.fontSize = '18px';
+    textCol.innerHTML = generateSentenceForIndex(i, a.label);
+    block.appendChild(img);
+    block.appendChild(textCol);
+    docEl.appendChild(block);
+
+    // page break hint
+    const hr = document.createElement('hr');
+    hr.style.border = 'none';
+    hr.style.height = '1px';
+    hr.style.background = '#eee';
+    hr.style.margin = '10px 0 18px';
+    docEl.appendChild(hr);
+  }
+
+  // closing line
+  const ending = document.createElement('p');
+  ending.style.fontSize = '16px';
+  ending.textContent = `Well done, ${state.name}! You created your own adventure.`;
+  docEl.appendChild(ending);
+
+  const filename = `${state.name.replace(/\s+/g,'_')}_Adventure_Story.pdf`;
+  const opt = {
+    margin: 10,
+    filename,
+    image: { type: 'jpeg', quality: 0.92 },
+    html2canvas: { scale: 2, useCORS: true, allowTaint: false },
+    jsPDF: { unit: 'pt', format: 'a4', orientation: 'portrait' }
+  };
+  speak(`Saving your story, ${state.name}. This may take a moment.`);
+  html2pdf().set(opt).from(docEl).save();
+}
+
+/* -------------------------
+   INIT
+   ------------------------- */
+render();
+</script>
 </body>
 </html>
